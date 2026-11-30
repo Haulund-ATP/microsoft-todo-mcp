@@ -142,6 +142,23 @@ describe("dynamic client registration", () => {
     expect(res.statusCode).toBe(400);
   });
 
+  it("accepts loopback redirect URIs for native clients (Codex uses 127.0.0.1)", async () => {
+    for (const uri of ["http://127.0.0.1:53682/callback", "http://localhost:1455/callback", "http://[::1]:8080/cb"]) {
+      const res = fakeRes();
+      await register(fakeReq({ ...claudeBody, redirect_uris: [uri], token_endpoint_auth_method: "none" }), res);
+      expect(res.statusCode, uri).toBe(201);
+    }
+  });
+
+  it("rejects plain http to anything that is not loopback", async () => {
+    for (const uri of ["http://example.com/callback", "http://127.0.0.1.example.com/cb", "http://10.0.0.1/cb"]) {
+      const res = fakeRes();
+      await register(fakeReq({ ...claudeBody, redirect_uris: [uri] }), res);
+      expect(res.statusCode, uri).toBe(400);
+      expect(res.body).toMatchObject({ error: "invalid_redirect_uri" });
+    }
+  });
+
   it("advertises every supported method in the authorization server metadata", () => {
     expect(buildAuthorizationServerMetadata().token_endpoint_auth_methods_supported).toEqual(["none", "client_secret_post", "client_secret_basic"]);
   });

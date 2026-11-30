@@ -26,6 +26,12 @@ const registerRequestSchema = z.object({
   response_types: z.array(z.literal("code")).optional(),
 });
 
+// Native apps receive the code on a local listener (RFC 8252 §7.3). Codex
+// (ChatGPT desktop) registers http://127.0.0.1:<port>/callback; the IP
+// literals are what the RFC recommends, "localhost" is kept for older clients.
+// URL.hostname keeps the brackets on IPv6.
+const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
+
 export const registerRouter = Router();
 
 registerRouter.post("/oauth/register", async (req, res) => {
@@ -48,8 +54,8 @@ registerRouter.post("/oauth/register", async (req, res) => {
       res.status(400).json({ error: "invalid_redirect_uri" });
       return;
     }
-    if (url.protocol !== "https:" && !(url.protocol === "http:" && url.hostname === "localhost")) {
-      res.status(400).json({ error: "invalid_redirect_uri", error_description: "redirect_uris must use https (or http on localhost)." });
+    if (url.protocol !== "https:" && !(url.protocol === "http:" && LOOPBACK_HOSTS.has(url.hostname))) {
+      res.status(400).json({ error: "invalid_redirect_uri", error_description: "redirect_uris must use https (or http on a loopback host)." });
       return;
     }
   }

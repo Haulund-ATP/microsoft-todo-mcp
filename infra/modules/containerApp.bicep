@@ -157,6 +157,7 @@ resource containerApp 'Microsoft.App/containerApps@2024-03-01' = {
             { name: 'AZURE_CLIENT_ID_MANAGED_IDENTITY', value: managedIdentityClientId }
             { name: 'ADMIN_OWNER_CLAIM_NAME', value: adminOwnerClaimName }
             { name: 'DEFAULT_TIMEZONE', value: 'Europe/Copenhagen' }
+            { name: 'WORK_LOCATION_HOOK_ALIASES', value: 'work' }
             { name: 'MCP_OAUTH_ISSUER', value: publicBaseUrl }
             { name: 'MCP_OAUTH_SIGNING_KEY_NAME', value: 'mcp-oauth-signing-key' }
             { name: 'ADMIN_OWNER_CLAIM_VALUE', secretRef: 'admin-owner-claim-value' }

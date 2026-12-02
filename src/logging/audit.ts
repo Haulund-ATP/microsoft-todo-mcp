@@ -24,6 +24,7 @@ export type AuditAction =
   | "connection.admin_consent"
   | "m365.send" // mail or Teams message sent (counts only)
   | "m365.delete" // mail, event, file or message deleted (ids/counts only)
+  | "m365.work_location" // work location set through the inbound hook (alias + location only)
   | "m365.rule"; // inbox rule created, changed or deleted (counts only, never names or conditions)
 
 export interface AuditEvent {

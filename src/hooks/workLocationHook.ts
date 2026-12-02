@@ -36,6 +36,21 @@ const bodySchema = z
   })
   .strict();
 
+/**
+ * Outlook only shows a named place for "office" markings, so when
+ * WORK_LOCATION_HOOK_REMOTE_PLACE_ID is set (the id of a "Hjemme" place) a
+ * "remote" request is stored as office + that place. Callers keep sending "remote".
+ */
+export function effectiveLocation(
+  location: "office" | "remote",
+  placeId: string | undefined,
+  env: NodeJS.ProcessEnv = process.env
+): { location: "office" | "remote"; placeId?: string } {
+  const remotePlace = env.WORK_LOCATION_HOOK_REMOTE_PLACE_ID?.trim();
+  if (location === "remote" && remotePlace) return { location: "office", placeId: remotePlace };
+  return { location, placeId };
+}
+
 export function allowedAliases(env: NodeJS.ProcessEnv = process.env): Set<string> {
   return new Set(
     (env.WORK_LOCATION_HOOK_ALIASES ?? "")
@@ -94,7 +109,8 @@ workLocationHookRouter.post("/hooks/work-location/:alias", async (req: Request, 
     res.status(400).json({ error: "invalid_request", issues: parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`) });
     return;
   }
-  const { location, scope, place_id, date } = parsed.data;
+  const { scope, date } = parsed.data;
+  const { location, placeId: place_id } = effectiveLocation(parsed.data.location, parsed.data.place_id);
 
   const connection = await new ConnectionsRepo().findByAlias(alias);
   if (!connection || connection.status !== "active") {
@@ -111,7 +127,7 @@ workLocationHookRouter.post("/hooks/work-location/:alias", async (req: Request, 
           scope: scope === "day" ? "currentDay" : "currentSegment",
           placeId: place_id,
         });
-    audit({ action: "m365.work_location", correlationId, connectionId: connection.connectionId, profileAlias: alias, outcome: "success", detail: `${location}/${date ?? scope}` });
+    audit({ action: "m365.work_location", correlationId, connectionId: connection.connectionId, profileAlias: alias, outcome: "success", detail: `${parsed.data.location}/${date ?? scope}` });
     res.status(200).json({ ok: true, ...result });
   } catch (err) {
     const info = toGraphErrorInfo(err);

@@ -48,9 +48,10 @@ today, so a flow (e.g. Power Automate at ATP) can keep two accounts in step.
   in `infra/modules/containerApp.bicep`). Empty means the route does not exist (404).
 - Auth is one static secret, Key Vault `work-location-hook-token` (env `WORK_LOCATION_HOOK_TOKEN` locally),
   sent as `Authorization: Bearer <secret>`.
-- Body: `{ "location": "office" | "remote", "scope": "day" | "segment", "place_id": "<guid, office only>" }`.
-  `scope` defaults to `day`.
-- Limits from Graph: only today (or the current segment) and only office/remote. Future days cannot be set.
+- Body: `{ "location": "office" | "remote", "date": "YYYY-MM-DD", "scope": "day" | "segment", "place_id": "<guid, office only>" }`.
+  With `date` any day can be set (the hook PUTs that day's work plan occurrences, verified live); `scope` is then ignored.
+  Without `date` only today is set (`scope` defaults to `day`).
+- A day with no occurrence (weekend, non-working day, time off) answers 422. Only office/remote can be set.
   Work/school accounts only; the connection needs the `calendar` module.
 - Answers: 200 `{ok:true,...}`, 400 bad body, 401 bad token, 404 unknown alias/connection, 422 Graph refused, 502 Graph down.
 

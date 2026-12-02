@@ -421,7 +421,10 @@ export const WORK_LOCATION_NOTE =
  * segment, from /me/settings/workHoursAndLocations/occurrencesView. These are
  * not calendar events, so calendarView never returns them.
  */
-export async function listWorkLocations(client: Client, opts: { start: string; end: string; timeZone: string }) {
+export async function listWorkLocations(
+  client: Client,
+  opts: { start: string; end: string; timeZone: string; placeClient?: Client }
+) {
   const tz = resolveTimeZone(opts.timeZone);
   const range = { start: toRangeInstant(opts.start, tz, false), end: toRangeInstant(opts.end, tz, true) };
   if (Date.parse(range.end) <= Date.parse(range.start)) throw new Error("end must be after start.");
@@ -436,23 +439,50 @@ export async function listWorkLocations(client: Client, opts: { start: string; e
     if (status === 400 || status === 403 || status === 404) throw new Error(`${WORK_LOCATION_NOTE} (Graph said: ${(err as Error).message})`);
     throw err;
   }
+  const occurrences = result.value ?? [];
+  const placeIds = [...new Set(occurrences.map((o) => o.placeId as string | undefined).filter((p): p is string => !!p))];
+  const places = opts.placeClient ? await lookupPlaceNames(opts.placeClient, placeIds) : undefined;
   return {
     time_zone: tz.graph,
     range_utc: range,
-    work_locations: (result.value ?? []).map((o) => {
+    work_locations: occurrences.map((o) => {
       const details = o.timeOffDetails as { isAllDay?: boolean; subject?: string } | undefined;
+      const placeId = (o.placeId as string | undefined) || undefined;
       return {
         id: o.id as string,
         work_location: o.workLocationType as string | undefined,
         start: shortDateTime(o.start),
         end: shortDateTime(o.end),
         time_zone: (o.start as GraphDateTime | undefined)?.timeZone,
-        place_id: (o.placeId as string | undefined) || undefined,
+        place_id: placeId,
+        place_name: placeId ? places?.names.get(placeId) : undefined,
         time_off_subject: details?.subject || undefined,
         time_off_all_day: details?.isAllDay,
       };
     }),
+    place_lookup_error: places?.error,
   };
+}
+
+/**
+ * Best-effort office names for place ids (GET /places/{id}, Place.Read.All).
+ * A failed lookup never fails the work location list: that id just has no
+ * name, and the first error is reported once.
+ */
+async function lookupPlaceNames(client: Client, ids: string[]): Promise<{ names: Map<string, string>; error?: string }> {
+  const names = new Map<string, string>();
+  let error: string | undefined;
+  await Promise.all(
+    ids.map(async (id) => {
+      try {
+        const place = (await client.api(`/places/${enc(id)}`).select("id,displayName").get()) as GraphObject;
+        if (typeof place.displayName === "string" && place.displayName) names.set(id, place.displayName);
+      } catch (err) {
+        error ??= `Could not look up office names (needs the places module / Place.Read.All): ${(err as Error).message}`;
+      }
+    })
+  );
+  return { names, error };
 }
 
 export async function getEvent(client: Client, eventId: string, opts: { timeZone: string; maxBodyChars: number }) {

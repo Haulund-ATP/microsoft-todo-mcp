@@ -50,6 +50,7 @@ organizational. The existing **personal** (MSA) To Do connections must keep work
 | `mail_rules` (Outlook inbox rules) | MailboxSettings.ReadWrite | yes | no |
 | `calendar` | Calendars.ReadWrite | yes | no |
 | `calendar_shared` (calendars shared with you, meeting-time finder) | Calendars.ReadWrite.Shared | no | no |
+| `places` (office names for `calendar_list_work_locations`) | Place.Read.All | no | no (tenant policy may differ) |
 | `contacts` | Contacts.ReadWrite, People.Read | yes | no |
 | `files` (OneDrive + `.loop` files) | Files.ReadWrite.All | yes | no |
 | `sites` (SharePoint) | Sites.ReadWrite.All | no | no (tenant policy may differ) |

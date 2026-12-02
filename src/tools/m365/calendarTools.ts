@@ -4,6 +4,7 @@ import { hasModule, type ToolContext } from "../context.js";
 import { connectionIdInputShape } from "../accounts.js";
 import { auditM365, runM365Tool, UNTRUSTED_CONTENT_NOTE } from "./common.js";
 import { defaultTimezone } from "../../graph/time.js";
+import { createGraphClientForConnection } from "../../graph/client.js";
 import * as cal from "../../graph/m365/calendar.js";
 
 const dateOrDateTime = z
@@ -135,7 +136,8 @@ export function registerCalendarTools(server: McpServer, ctx: ToolContext): void
       description:
         "Lists the signed-in user's work location marking from Outlook (office, remote or timeOff per day/segment) in a " +
         "date range. These are not calendar events and do not appear in calendar_list_events. place_id identifies the " +
-        "office (Graph Places). Work/school accounts only." +
+        "office; place_name is its name, filled in when the places module (Place.Read.All) is enabled. " +
+        "Work/school accounts only." +
         UNTRUSTED_CONTENT_NOTE,
       inputSchema: {
         start: dateOrDateTime.describe("Range start: YYYY-MM-DD (local midnight) or YYYY-MM-DDTHH:mm."),
@@ -146,8 +148,14 @@ export function registerCalendarTools(server: McpServer, ctx: ToolContext): void
       annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     },
     async ({ start, end, time_zone, connection_id }) =>
-      runM365Tool(ctx, "calendar", "calendar_list_work_locations", connection_id, (client) =>
-        cal.listWorkLocations(client, { start, end, timeZone: tz(time_zone) })
+      runM365Tool(ctx, "calendar", "calendar_list_work_locations", connection_id, (client, connectionId) =>
+        cal.listWorkLocations(client, {
+          start,
+          end,
+          timeZone: tz(time_zone),
+          // Office names need Place.Read.All, a separate token from the calendar one.
+          placeClient: hasModule(ctx, "places") ? createGraphClientForConnection(connectionId, "places") : undefined,
+        })
       )
   );
 

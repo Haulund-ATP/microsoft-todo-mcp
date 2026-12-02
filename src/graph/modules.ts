@@ -9,7 +9,7 @@ import type { AccountType } from "../storage/types.js";
  * not consented to it (e.g. personal Microsoft accounts that only use To Do).
  */
 
-export const MODULE_IDS = ["todo", "mail", "mail_rules", "calendar", "calendar_shared", "contacts", "files", "sites", "teams", "teams_channels"] as const;
+export const MODULE_IDS = ["todo", "mail", "mail_rules", "calendar", "calendar_shared", "places", "contacts", "files", "sites", "teams", "teams_channels"] as const;
 export type ModuleId = (typeof MODULE_IDS)[number];
 
 export const BASE_SCOPES = ["User.Read", "openid", "profile", "offline_access"] as const;
@@ -38,6 +38,9 @@ export const MODULES: Record<ModuleId, ModuleDefinition> = {
     personalSupported: false,
     adminConsent: false,
   },
+  // Own module (not added to "calendar") so existing connections keep refreshing silently;
+  // only used to turn the place ids of work locations into office names.
+  places: { id: "places", label: "Office names (Places)", scopes: ["Place.Read.All"], personalSupported: false, adminConsent: false },
   contacts: {
     id: "contacts",
     label: "Contacts & people",

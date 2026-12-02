@@ -367,6 +367,32 @@ describe("work locations", () => {
     expect(result.work_locations[1]).toMatchObject({ work_location: "timeOff", time_off_subject: "Ferie", time_off_all_day: true });
   });
 
+  it("adds office names from /places when a place client is given, and survives lookup failures", async () => {
+    const occ = {
+      value: [
+        { id: "a", workLocationType: "office", placeId: "p1", start: { dateTime: "2026-12-03T08:00:00", timeZone: "UTC" }, end: { dateTime: "2026-12-03T16:00:00", timeZone: "UTC" } },
+        { id: "b", workLocationType: "office", placeId: "p1", start: { dateTime: "2026-12-04T08:00:00", timeZone: "UTC" }, end: { dateTime: "2026-12-04T16:00:00", timeZone: "UTC" } },
+        { id: "c", workLocationType: "remote", start: { dateTime: "2026-12-05T08:00:00", timeZone: "UTC" }, end: { dateTime: "2026-12-05T16:00:00", timeZone: "UTC" } },
+      ],
+    };
+    const g = fakeGraph(() => occ);
+    const places = fakeGraph(() => ({ id: "p1", displayName: "Aarhus HQ" }));
+    const ok = await cal.listWorkLocations(g.client, { start: "2026-12-03", end: "2026-12-05", timeZone: "UTC", placeClient: places.client });
+    expect(places.calls.map((c) => c.path)).toEqual(["/places/p1"]); // deduplicated
+    expect(ok.work_locations.map((w) => w.place_name)).toEqual(["Aarhus HQ", "Aarhus HQ", undefined]);
+    expect(ok.place_lookup_error).toBeUndefined();
+
+    const denied = fakeGraph(() => {
+      throw Object.assign(new Error("Forbidden"), { statusCode: 403 });
+    });
+    const soft = await cal.listWorkLocations(g.client, { start: "2026-12-03", end: "2026-12-05", timeZone: "UTC", placeClient: denied.client });
+    expect(soft.work_locations[0]).toMatchObject({ work_location: "office", place_id: "p1", place_name: undefined });
+    expect(soft.place_lookup_error).toMatch(/Place.Read.All/);
+
+    const without = await cal.listWorkLocations(g.client, { start: "2026-12-03", end: "2026-12-05", timeZone: "UTC" });
+    expect(without.place_lookup_error).toBeUndefined();
+  });
+
   it("explains unsupported accounts", async () => {
     const g = fakeGraph(() => {
       throw Object.assign(new Error("not supported"), { statusCode: 403 });

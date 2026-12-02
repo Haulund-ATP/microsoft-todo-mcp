@@ -159,6 +159,8 @@ resource containerApp 'Microsoft.App/containerApps@2024-03-01' = {
             { name: 'DEFAULT_TIMEZONE', value: 'Europe/Copenhagen' }
             { name: 'WORK_LOCATION_HOOK_ALIASES', value: 'work' }
             // Places building "Hjemme": a remote request is stored as office + this place (see docs/operations.md).
+            // Places building "ATP": office requests without a place_id get this place.
+            { name: 'WORK_LOCATION_HOOK_OFFICE_PLACE_ID', value: '615963a1-8fcb-4943-9ff4-9bbd4ae1b60d' }
             { name: 'WORK_LOCATION_HOOK_REMOTE_PLACE_ID', value: '68fb0713-5b9b-46fa-9a7e-a1b006fd3264' }
             { name: 'MCP_OAUTH_ISSUER', value: publicBaseUrl }
             { name: 'MCP_OAUTH_SIGNING_KEY_NAME', value: 'mcp-oauth-signing-key' }

@@ -156,6 +156,20 @@ describe("work location hook", () => {
     expect(effectiveLocation("remote", undefined, {})).toEqual({ location: "remote", placeId: undefined });
   });
 
+  it("gives office requests the default office place unless they bring their own", async () => {
+    process.env.WORK_LOCATION_HOOK_OFFICE_PLACE_ID = "atp-1";
+    try {
+      await call("work", { location: "office" });
+      await call("work", { location: "office", place_id: "other" });
+      await call("work", { location: "remote" });
+    } finally {
+      delete process.env.WORK_LOCATION_HOOK_OFFICE_PLACE_ID;
+    }
+    expect(shared.posts[0]!.body).toEqual({ updateScope: "currentDay", workLocationType: "office", placeId: "atp-1" });
+    expect(shared.posts[1]!.body).toEqual({ updateScope: "currentDay", workLocationType: "office", placeId: "other" });
+    expect(shared.posts[2]!.body).toEqual({ updateScope: "currentDay", workLocationType: "remote" });
+  });
+
   it("helpers", () => {
     expect([...allowedAliases({ WORK_LOCATION_HOOK_ALIASES: " work , work-2 ," })]).toEqual(["work", "work-2"]);
     expect(tokensMatch("a", "a")).toBe(true);

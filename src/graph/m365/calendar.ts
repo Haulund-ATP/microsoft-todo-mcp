@@ -489,6 +489,44 @@ export async function setCurrentWorkLocation(
 }
 
 /**
+ * Sets the work location for one specific calendar day (any day, also in the
+ * future): finds that day's work plan occurrences (occurrencesView) and PUTs each
+ * with the new type (PUT /me/settings/workHoursAndLocations/occurrences/{id}, full
+ * object). Time-off occurrences are left alone. Throws if the day has no
+ * occurrence (e.g. a weekend).
+ */
+export async function setWorkLocationForDate(
+  client: Client,
+  opts: { date: string; location: "office" | "remote"; placeId?: string; timeZone: string }
+): Promise<{ date: string; work_location: "office" | "remote"; place_id?: string; occurrences_updated: number }> {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(opts.date)) throw new Error("date must be YYYY-MM-DD.");
+  const tz = resolveTimeZone(opts.timeZone);
+  const start = toRangeInstant(opts.date, tz, false);
+  const end = toRangeInstant(opts.date, tz, true);
+  let view: { value?: GraphObject[] };
+  try {
+    view = (await client
+      .api(`/me/settings/workHoursAndLocations/occurrencesView(startDateTime='${start}',endDateTime='${end}')`)
+      .header("Prefer", preferTimeZone(tz))
+      .get()) as { value?: GraphObject[] };
+  } catch (err) {
+    const status = (err as { statusCode?: number }).statusCode;
+    if (status === 400 || status === 403 || status === 404)
+      throw Object.assign(new Error(`${WORK_LOCATION_NOTE} (Graph said: ${(err as Error).message})`), { statusCode: status });
+    throw err;
+  }
+  const targets = (view.value ?? []).filter((o) => o.workLocationType !== "timeOff");
+  if (targets.length === 0) throw Object.assign(new Error(`No work plan occurrence on ${opts.date} (weekend, time off or non-working day).`), { statusCode: 404 });
+  const placeId = opts.location === "office" ? opts.placeId : undefined;
+  for (const o of targets) {
+    const body: Record<string, unknown> = { start: o.start, end: o.end, workLocationType: opts.location };
+    if (placeId) body.placeId = placeId;
+    await client.api(`/me/settings/workHoursAndLocations/occurrences/${enc(o.id as string)}`).put(body);
+  }
+  return { date: opts.date, work_location: opts.location, place_id: placeId, occurrences_updated: targets.length };
+}
+
+/**
  * Best-effort office names for place ids (GET /places/{id}, Place.Read.All).
  * A failed lookup never fails the work location list: that id just has no
  * name, and the first error is reported once.

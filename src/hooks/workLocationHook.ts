@@ -3,7 +3,7 @@ import { timingSafeEqual, createHash } from "node:crypto";
 import { z } from "zod";
 import { getSecretStore } from "../config/secrets.js";
 import { createGraphClientForConnection, toGraphErrorInfo } from "../graph/client.js";
-import { setCurrentWorkLocation } from "../graph/m365/calendar.js";
+import { setCurrentWorkLocation, setWorkLocationForDate } from "../graph/m365/calendar.js";
 import { ConnectionsRepo } from "../storage/connectionsRepo.js";
 import { audit } from "../logging/audit.js";
 import { childLogger } from "../logging/logger.js";
@@ -14,7 +14,8 @@ import { childLogger } from "../logging/logger.js";
  *
  *   POST /hooks/work-location/{alias}
  *   Authorization: Bearer <shared secret>
- *   { "location": "office" | "remote", "scope"?: "day" | "segment", "place_id"?: "<guid>" }
+ *   { "location": "office" | "remote", "date"?: "YYYY-MM-DD", "scope"?: "day" | "segment", "place_id"?: "<guid>" }
+ *   With "date" any day can be set; without it only today (and "scope" applies).
  *
  * Deliberately not OAuth: a flow cannot run the MCP OAuth dance, so this is a
  * single static secret (Key Vault `work-location-hook-token`, or the
@@ -28,6 +29,8 @@ export const HOOK_TOKEN_SECRET_NAME = "work-location-hook-token";
 const bodySchema = z
   .object({
     location: z.enum(["office", "remote"]),
+    // Any calendar day (YYYY-MM-DD, also in the future). Omitted = today via setCurrentLocation.
+    date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "date must be YYYY-MM-DD").optional(),
     scope: z.enum(["day", "segment"]).default("day"),
     place_id: z.string().min(1).max(200).optional(),
   })
@@ -91,7 +94,7 @@ workLocationHookRouter.post("/hooks/work-location/:alias", async (req: Request, 
     res.status(400).json({ error: "invalid_request", issues: parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`) });
     return;
   }
-  const { location, scope, place_id } = parsed.data;
+  const { location, scope, place_id, date } = parsed.data;
 
   const connection = await new ConnectionsRepo().findByAlias(alias);
   if (!connection || connection.status !== "active") {
@@ -101,12 +104,14 @@ workLocationHookRouter.post("/hooks/work-location/:alias", async (req: Request, 
 
   try {
     const client = createGraphClientForConnection(connection.connectionId, "calendar");
-    const result = await setCurrentWorkLocation(client, {
-      location,
-      scope: scope === "day" ? "currentDay" : "currentSegment",
-      placeId: place_id,
-    });
-    audit({ action: "m365.work_location", correlationId, connectionId: connection.connectionId, profileAlias: alias, outcome: "success", detail: `${location}/${scope}` });
+    const result = date
+      ? await setWorkLocationForDate(client, { date, location, placeId: place_id, timeZone: process.env.DEFAULT_TIMEZONE ?? "Europe/Copenhagen" })
+      : await setCurrentWorkLocation(client, {
+          location,
+          scope: scope === "day" ? "currentDay" : "currentSegment",
+          placeId: place_id,
+        });
+    audit({ action: "m365.work_location", correlationId, connectionId: connection.connectionId, profileAlias: alias, outcome: "success", detail: `${location}/${date ?? scope}` });
     res.status(200).json({ ok: true, ...result });
   } catch (err) {
     const info = toGraphErrorInfo(err);

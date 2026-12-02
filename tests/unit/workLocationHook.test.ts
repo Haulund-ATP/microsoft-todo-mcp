@@ -5,6 +5,8 @@ import type { AddressInfo } from "node:net";
 
 const shared = vi.hoisted(() => ({
   posts: [] as Array<{ path: string; body: unknown }>,
+  puts: [] as Array<{ path: string; body: unknown }>,
+  view: [] as unknown[],
   graphError: undefined as undefined | { statusCode: number; message: string },
   connection: { connectionId: "c-1", alias: "work", status: "active" } as { connectionId: string; alias: string; status: string } | undefined,
 }));
@@ -22,6 +24,12 @@ vi.mock("../../src/graph/client.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../src/graph/client.js")>()),
   createGraphClientForConnection: () => ({
     api: (path: string) => ({
+      header: () => ({ get: async () => ({ value: shared.view }) }),
+      put: async (body: unknown) => {
+        shared.puts.push({ path, body });
+        if (shared.graphError) throw Object.assign(new Error(shared.graphError.message), { statusCode: shared.graphError.statusCode });
+        return {};
+      },
       post: async (body: unknown) => {
         shared.posts.push({ path, body });
         if (shared.graphError) throw Object.assign(new Error(shared.graphError.message), { statusCode: shared.graphError.statusCode });
@@ -47,6 +55,8 @@ afterAll(() => server.close());
 
 beforeEach(() => {
   shared.posts.length = 0;
+  shared.puts.length = 0;
+  shared.view = [];
   shared.graphError = undefined;
   shared.connection = { connectionId: "c-1", alias: "work", status: "active" };
   process.env.WORK_LOCATION_HOOK_ALIASES = "work";
@@ -106,6 +116,30 @@ describe("work location hook", () => {
     expect((await call("work", { location: "remote" })).status).toBe(422);
     shared.graphError = { statusCode: 503, message: "down" };
     expect((await call("work", { location: "remote" })).status).toBe(502);
+  });
+
+  it("sets any day by PUTting that day's occurrences, skipping time off", async () => {
+    const seg = (id: string, h: number, type = "unspecified") => ({
+      id,
+      workLocationType: type,
+      start: { dateTime: `2026-12-10T0${h}:00:00.0000000`, timeZone: "Romance Standard Time" },
+      end: { dateTime: `2026-12-10T0${h + 1}:00:00.0000000`, timeZone: "Romance Standard Time" },
+    });
+    shared.view = [seg("a/b=", 7), seg("c", 8), seg("t", 9, "timeOff")];
+    const res = await call("work", { location: "office", date: "2026-12-10", place_id: "p-1" });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ date: "2026-12-10", occurrences_updated: 2 });
+    expect(shared.posts).toHaveLength(0);
+    expect(shared.puts.map((p) => p.path)).toEqual([
+      "/me/settings/workHoursAndLocations/occurrences/a%2Fb%3D",
+      "/me/settings/workHoursAndLocations/occurrences/c",
+    ]);
+    expect(shared.puts[0]!.body).toMatchObject({ workLocationType: "office", placeId: "p-1", start: { timeZone: "Romance Standard Time" } });
+  });
+
+  it("returns 422 for a day with no occurrence and 400 for a bad date", async () => {
+    expect((await call("work", { location: "remote", date: "2026-12-12" })).status).toBe(422);
+    expect((await call("work", { location: "remote", date: "12/12/2026" })).status).toBe(400);
   });
 
   it("helpers", () => {

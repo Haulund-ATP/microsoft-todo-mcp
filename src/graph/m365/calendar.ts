@@ -413,6 +413,48 @@ export async function listEvents(client: Client, opts: ListEventsOptions) {
   };
 }
 
+export const WORK_LOCATION_NOTE =
+  "Work locations (Outlook's work location marking) need a work/school account; personal Microsoft accounts do not support them.";
+
+/**
+ * The user's work location marking (office / remote / time off) per day or
+ * segment, from /me/settings/workHoursAndLocations/occurrencesView. These are
+ * not calendar events, so calendarView never returns them.
+ */
+export async function listWorkLocations(client: Client, opts: { start: string; end: string; timeZone: string }) {
+  const tz = resolveTimeZone(opts.timeZone);
+  const range = { start: toRangeInstant(opts.start, tz, false), end: toRangeInstant(opts.end, tz, true) };
+  if (Date.parse(range.end) <= Date.parse(range.start)) throw new Error("end must be after start.");
+  let result: { value?: GraphObject[] };
+  try {
+    result = (await client
+      .api(`/me/settings/workHoursAndLocations/occurrencesView(startDateTime='${range.start}',endDateTime='${range.end}')`)
+      .header("Prefer", preferTimeZone(tz))
+      .get()) as { value?: GraphObject[] };
+  } catch (err) {
+    const status = (err as { statusCode?: number }).statusCode;
+    if (status === 400 || status === 403 || status === 404) throw new Error(`${WORK_LOCATION_NOTE} (Graph said: ${(err as Error).message})`);
+    throw err;
+  }
+  return {
+    time_zone: tz.graph,
+    range_utc: range,
+    work_locations: (result.value ?? []).map((o) => {
+      const details = o.timeOffDetails as { isAllDay?: boolean; subject?: string } | undefined;
+      return {
+        id: o.id as string,
+        work_location: o.workLocationType as string | undefined,
+        start: shortDateTime(o.start),
+        end: shortDateTime(o.end),
+        time_zone: (o.start as GraphDateTime | undefined)?.timeZone,
+        place_id: (o.placeId as string | undefined) || undefined,
+        time_off_subject: details?.subject || undefined,
+        time_off_all_day: details?.isAllDay,
+      };
+    }),
+  };
+}
+
 export async function getEvent(client: Client, eventId: string, opts: { timeZone: string; maxBodyChars: number }) {
   const tz = resolveTimeZone(opts.timeZone);
   const event = (await client

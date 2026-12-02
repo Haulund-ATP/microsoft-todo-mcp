@@ -350,6 +350,31 @@ describe("availability", () => {
   });
 });
 
+describe("work locations", () => {
+  it("reads occurrencesView for the local range and shapes the result", async () => {
+    const g = fakeGraph(() => ({
+      value: [
+        { id: "a", workLocationType: "office", placeId: "p1", start: { dateTime: "2026-12-03T08:00:00.0000000", timeZone: "Romance Standard Time" }, end: { dateTime: "2026-12-03T16:00:00.0000000", timeZone: "Romance Standard Time" } },
+        { id: "b", workLocationType: "timeOff", timeOffDetails: { isAllDay: true, subject: "Ferie" }, start: { dateTime: "2026-12-04T00:00:00.0000000", timeZone: "Romance Standard Time" }, end: { dateTime: "2026-12-05T00:00:00.0000000", timeZone: "Romance Standard Time" } },
+      ],
+    }));
+    const result = await cal.listWorkLocations(g.client, { start: "2026-12-03", end: "2026-12-04", timeZone: "Europe/Copenhagen" });
+    expect(g.calls[0]!.path).toBe(
+      "/me/settings/workHoursAndLocations/occurrencesView(startDateTime='2026-12-02T23:00:00.000Z',endDateTime='2026-12-04T23:00:00.000Z')"
+    );
+    expect(g.calls[0]!.headers.Prefer).toBe('outlook.timezone="Romance Standard Time"');
+    expect(result.work_locations[0]).toMatchObject({ work_location: "office", place_id: "p1", start: "2026-12-03T08:00", end: "2026-12-03T16:00" });
+    expect(result.work_locations[1]).toMatchObject({ work_location: "timeOff", time_off_subject: "Ferie", time_off_all_day: true });
+  });
+
+  it("explains unsupported accounts", async () => {
+    const g = fakeGraph(() => {
+      throw Object.assign(new Error("not supported"), { statusCode: 403 });
+    });
+    await expect(cal.listWorkLocations(g.client, { start: "2026-12-03", end: "2026-12-03", timeZone: "UTC" })).rejects.toThrow(/work\/school/);
+  });
+});
+
 describe("calendar tools", () => {
   type Handler = (args: Record<string, unknown>) => Promise<{ content: Array<{ text: string }>; isError?: boolean }>;
   function register(allowSend: boolean, modules: ToolContext["modules"] = ["calendar", "calendar_shared"]) {
@@ -375,6 +400,7 @@ describe("calendar tools", () => {
       "calendar_get_schedule",
       "calendar_list_calendars",
       "calendar_list_events",
+      "calendar_list_work_locations",
       "calendar_respond_to_event",
       "calendar_update_event",
     ]);

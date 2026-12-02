@@ -129,6 +129,29 @@ export function registerCalendarTools(server: McpServer, ctx: ToolContext): void
   );
 
   server.registerTool(
+    "calendar_list_work_locations",
+    {
+      title: "List work locations in a date range",
+      description:
+        "Lists the signed-in user's work location marking from Outlook (office, remote or timeOff per day/segment) in a " +
+        "date range. These are not calendar events and do not appear in calendar_list_events. place_id identifies the " +
+        "office (Graph Places). Work/school accounts only." +
+        UNTRUSTED_CONTENT_NOTE,
+      inputSchema: {
+        start: dateOrDateTime.describe("Range start: YYYY-MM-DD (local midnight) or YYYY-MM-DDTHH:mm."),
+        end: dateOrDateTime.describe("Range end: YYYY-MM-DD (includes that whole day) or YYYY-MM-DDTHH:mm (exclusive)."),
+        time_zone: timeZoneField,
+        ...connectionIdInputShape,
+      },
+      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
+    },
+    async ({ start, end, time_zone, connection_id }) =>
+      runM365Tool(ctx, "calendar", "calendar_list_work_locations", connection_id, (client) =>
+        cal.listWorkLocations(client, { start, end, timeZone: tz(time_zone) })
+      )
+  );
+
+  server.registerTool(
     "calendar_get_event",
     {
       title: "Get calendar event",

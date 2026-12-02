@@ -40,6 +40,7 @@ const bodySchema = z
  * Outlook only shows a named place for "office" markings, so when
  * WORK_LOCATION_HOOK_REMOTE_PLACE_ID is set (the id of a "Hjemme" place) a
  * "remote" request is stored as office + that place. Callers keep sending "remote".
+ * WORK_LOCATION_HOOK_OFFICE_PLACE_ID does the same for "office" requests without a place_id.
  */
 export function effectiveLocation(
   location: "office" | "remote",
@@ -48,6 +49,9 @@ export function effectiveLocation(
 ): { location: "office" | "remote"; placeId?: string } {
   const remotePlace = env.WORK_LOCATION_HOOK_REMOTE_PLACE_ID?.trim();
   if (location === "remote" && remotePlace) return { location: "office", placeId: remotePlace };
+  // An office request without its own place gets the default office (e.g. the "ATP" building).
+  const officePlace = env.WORK_LOCATION_HOOK_OFFICE_PLACE_ID?.trim();
+  if (location === "office" && !placeId && officePlace) return { location, placeId: officePlace };
   return { location, placeId };
 }
 

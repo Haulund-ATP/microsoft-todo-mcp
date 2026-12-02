@@ -51,6 +51,7 @@ today, so a flow (e.g. Power Automate at ATP) can keep two accounts in step.
 - Body: `{ "location": "office" | "remote", "date": "YYYY-MM-DD", "scope": "day" | "segment", "place_id": "<guid, office only>" }`.
   With `date` any day can be set (the hook PUTs that day's work plan occurrences, verified live); `scope` is then ignored.
   Without `date` only today is set (`scope` defaults to `day`).
+- `WORK_LOCATION_HOOK_OFFICE_PLACE_ID` (optional): default place (e.g. the "ATP" building) for `office` requests that carry no `place_id`.
 - A day with no occurrence (weekend, non-working day, time off) answers 422. Only office/remote can be set.
   Work/school accounts only; the connection needs the `calendar` module.
 - Answers: 200 `{ok:true,...}`, 400 bad body, 401 bad token, 404 unknown alias/connection, 422 Graph refused, 502 Graph down.

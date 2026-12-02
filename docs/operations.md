@@ -36,7 +36,30 @@ To find it before the first deploy:
 | `mcp-oauth-signing-key` | Generate a new ES256 JWK (see `provision.ps1`'s `New-EcP256JwkJson`), update the Key Vault secret, restart the app. All previously issued MCP access tokens become invalid immediately (clients re-authorize via refresh token). | Low — short-lived tokens anyway. |
 | `session-cookie-secret` / `csrf-cookie-secret` | Rotate via `az keyvault secret set` + restart. All active owner sessions are invalidated. | Low. |
 | `msal-cache-encryption-key` | **Do not rotate casually** — rotating without re-encrypting existing cache blobs makes them undecryptable, forcing re-authentication of every connection. If rotating, plan a maintenance window and re-run the Microsoft sign-in for each connection afterward. | High if done carelessly. |
+| `work-location-hook-token` | Generate a new random value (e.g. `openssl rand -base64 48`), `az keyvault secret set`, restart, then update the Authorization header in the calling flow. | Low — only lets a caller mark today's work location. |
 | `graph-client-secret` | Rotate on the Entra app registration first, then update the Key Vault secret, then restart. | Medium — Graph calls fail with 401 until updated. |
+
+## Work location trigger (for flows)
+
+`POST /hooks/work-location/{alias}` marks the owner's Outlook work location for
+today, so a flow (e.g. Power Automate at ATP) can keep two accounts in step.
+
+- Enabled per connection alias through `WORK_LOCATION_HOOK_ALIASES` (comma list; set to `work`
+  in `infra/modules/containerApp.bicep`). Empty means the route does not exist (404).
+- Auth is one static secret, Key Vault `work-location-hook-token` (env `WORK_LOCATION_HOOK_TOKEN` locally),
+  sent as `Authorization: Bearer <secret>`.
+- Body: `{ "location": "office" | "remote", "scope": "day" | "segment", "place_id": "<guid, office only>" }`.
+  `scope` defaults to `day`.
+- Limits from Graph: only today (or the current segment) and only office/remote. Future days cannot be set.
+  Work/school accounts only; the connection needs the `calendar` module.
+- Answers: 200 `{ok:true,...}`, 400 bad body, 401 bad token, 404 unknown alias/connection, 422 Graph refused, 502 Graph down.
+
+```
+curl -X POST https://<host>/hooks/work-location/work   -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json"   -d '{"location":"remote"}'
+```
+
+In Power Automate use the HTTP action: method POST, that URI, header `Authorization` = `Bearer <secret>`,
+header `Content-Type` = `application/json`, and the JSON body.
 
 ## Reading logs
 

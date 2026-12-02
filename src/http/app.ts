@@ -14,6 +14,7 @@ import { revokeRouter } from "../oauth/revoke.js";
 import { ownerLoginRouter } from "../admin/ownerLogin.js";
 import { connectRouter } from "../admin/connectRouter.js";
 import { accountsRouter } from "../admin/accountsRouter.js";
+import { workLocationHookRouter } from "../hooks/workLocationHook.js";
 import { profilesRouter } from "../profiles/router.js";
 import { adminRateLimiter, authRateLimiter, mcpRateLimiter, tokenRateLimiter } from "../admin/rateLimit.js";
 
@@ -65,6 +66,7 @@ export function createApp() {
   app.use(["/oauth/authorize", "/oauth/register", "/oauth/owner", "/oauth/microsoft", "/admin/connect"], authRateLimiter);
   app.use("/accounts", adminRateLimiter);
   app.use(["/mcp", "/m365"], mcpRateLimiter);
+  app.use("/hooks", authRateLimiter);
 
   // OAuth 2.1 authorization server + owner login + Microsoft connect flow.
   app.use(registerRouter);
@@ -80,6 +82,9 @@ export function createApp() {
   app.get("/", (_req, res) => {
     res.redirect("/accounts");
   });
+
+  // Inbound triggers for external flows (static bearer secret, see hooks/workLocationHook.ts).
+  app.use(workLocationHookRouter);
 
   // MCP transport (bearer-protected inside the router).
   app.use(profilesRouter);

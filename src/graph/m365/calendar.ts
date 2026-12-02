@@ -465,6 +465,30 @@ export async function listWorkLocations(
 }
 
 /**
+ * Sets today's (or the current segment's) work location marking via
+ * POST /me/settings/workHoursAndLocations/occurrences/setCurrentLocation.
+ * Graph only allows office/remote and only for "now": future days cannot be
+ * written (only timeOff occurrences can be created). Work/school accounts only.
+ */
+export async function setCurrentWorkLocation(
+  client: Client,
+  opts: { location: "office" | "remote"; scope: "currentDay" | "currentSegment"; placeId?: string }
+): Promise<{ work_location: "office" | "remote"; scope: "currentDay" | "currentSegment"; place_id?: string }> {
+  const body: Record<string, string> = { updateScope: opts.scope, workLocationType: opts.location };
+  if (opts.location === "office" && opts.placeId) body.placeId = opts.placeId;
+  try {
+    await client.api("/me/settings/workHoursAndLocations/occurrences/setCurrentLocation").post(body);
+  } catch (err) {
+    const status = (err as { statusCode?: number }).statusCode;
+    // Keep the status on the rewrapped error so callers can tell a 4xx from an upstream failure.
+    if (status === 400 || status === 403 || status === 404)
+      throw Object.assign(new Error(`${WORK_LOCATION_NOTE} (Graph said: ${(err as Error).message})`), { statusCode: status });
+    throw err;
+  }
+  return { work_location: opts.location, scope: opts.scope, place_id: body.placeId };
+}
+
+/**
  * Best-effort office names for place ids (GET /places/{id}, Place.Read.All).
  * A failed lookup never fails the work location list: that id just has no
  * name, and the first error is reported once.

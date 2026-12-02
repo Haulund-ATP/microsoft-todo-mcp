@@ -519,7 +519,8 @@ export async function setWorkLocationForDate(
   if (targets.length === 0) throw Object.assign(new Error(`No work plan occurrence on ${opts.date} (weekend, time off or non-working day).`), { statusCode: 404 });
   const placeId = opts.location === "office" ? opts.placeId : undefined;
   for (const o of targets) {
-    const body: Record<string, unknown> = { start: o.start, end: o.end, workLocationType: opts.location };
+    // Graph rejects the PUT without the parent recurrence ("RecurrenceId is required").
+    const body: Record<string, unknown> = { recurrenceId: o.recurrenceId, start: o.start, end: o.end, workLocationType: opts.location };
     if (placeId) body.placeId = placeId;
     await client.api(`/me/settings/workHoursAndLocations/occurrences/${enc(o.id as string)}`).put(body);
   }

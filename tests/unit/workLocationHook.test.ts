@@ -122,6 +122,7 @@ describe("work location hook", () => {
     const seg = (id: string, h: number, type = "unspecified") => ({
       id,
       workLocationType: type,
+      recurrenceId: "rec-1",
       start: { dateTime: `2026-12-10T0${h}:00:00.0000000`, timeZone: "Romance Standard Time" },
       end: { dateTime: `2026-12-10T0${h + 1}:00:00.0000000`, timeZone: "Romance Standard Time" },
     });
@@ -134,7 +135,7 @@ describe("work location hook", () => {
       "/me/settings/workHoursAndLocations/occurrences/a%2Fb%3D",
       "/me/settings/workHoursAndLocations/occurrences/c",
     ]);
-    expect(shared.puts[0]!.body).toMatchObject({ workLocationType: "office", placeId: "p-1", start: { timeZone: "Romance Standard Time" } });
+    expect(shared.puts[0]!.body).toMatchObject({ workLocationType: "office", placeId: "p-1", recurrenceId: "rec-1", start: { timeZone: "Romance Standard Time" } });
   });
 
   it("returns 422 for a day with no occurrence and 400 for a bad date", async () => {

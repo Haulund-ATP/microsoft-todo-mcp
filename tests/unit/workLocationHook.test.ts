@@ -39,7 +39,7 @@ vi.mock("../../src/graph/client.js", async (importOriginal) => ({
   }),
 }));
 
-import { workLocationHookRouter, allowedAliases, tokensMatch } from "../../src/hooks/workLocationHook.js";
+import { workLocationHookRouter, allowedAliases, tokensMatch, effectiveLocation } from "../../src/hooks/workLocationHook.js";
 
 let server: Server;
 let base: string;
@@ -141,6 +141,19 @@ describe("work location hook", () => {
   it("returns 422 for a day with no occurrence and 400 for a bad date", async () => {
     expect((await call("work", { location: "remote", date: "2026-12-12" })).status).toBe(422);
     expect((await call("work", { location: "remote", date: "12/12/2026" })).status).toBe(400);
+  });
+
+  it("stores remote as office + the configured Hjemme place", async () => {
+    process.env.WORK_LOCATION_HOOK_REMOTE_PLACE_ID = "home-1";
+    try {
+      await call("work", { location: "remote" });
+      await call("work", { location: "office" });
+    } finally {
+      delete process.env.WORK_LOCATION_HOOK_REMOTE_PLACE_ID;
+    }
+    expect(shared.posts[0]!.body).toEqual({ updateScope: "currentDay", workLocationType: "office", placeId: "home-1" });
+    expect(shared.posts[1]!.body).toEqual({ updateScope: "currentDay", workLocationType: "office" });
+    expect(effectiveLocation("remote", undefined, {})).toEqual({ location: "remote", placeId: undefined });
   });
 
   it("helpers", () => {
